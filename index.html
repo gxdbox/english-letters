@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>字母大闯关 🎮</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: linear-gradient(180deg, #87CEEB 0%, #B0E0E6 30%, #E0F7FA 60%, #FFF8E1 100%);
+    min-height: 100vh;
+    padding: 15px;
+    color: #2c3e50;
+  }
+  .container { max-width: 700px; margin: 0 auto; }
+  
+  .header {
+    text-align: center;
+    padding: 15px 0;
+  }
+  .header h1 { font-size: 1.8em; color: #1a5276; text-shadow: 1px 1px 2px rgba(255,255,255,0.5); }
+  .header p { opacity: 0.7; font-size: 0.9em; margin-top: 4px; color: #5D6D7E; }
+  
+  /* 关卡选择 */
+  .level-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin: 15px 0;
+  }
+  .level-card {
+    background: rgba(255,255,255,0.85);
+    border: 2px solid rgba(255,255,255,0.6);
+    border-radius: 16px;
+    padding: 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+  }
+  .level-card:hover { transform: translateY(-3px); }
+  .level-card.locked { opacity: 0.4; cursor: not-allowed; }
+  .level-card.locked:hover { transform: none; }
+  .level-card.completed { border-color: #22c55e; background: rgba(34,197,94,0.1); }
+  .level-card.current { border-color: #f59e0b; box-shadow: 0 0 20px rgba(245,158,11,0.3); }
+  .level-card .stars { position: absolute; top: 8px; right: 10px; font-size: 14px; }
+  .level-card .num { font-size: 32px; font-weight: 800; background: linear-gradient(135deg,#667eea,#764ba2); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .level-card .title { font-size: 14px; margin-top: 5px; color: #5D6D7E; }
+  .level-card .letters-preview { font-size: 13px; margin-top: 8px; color: #85929E; letter-spacing: 4px; }
+  
+  /* 主面板 */
+  .main-panel {
+    background: rgba(255,255,255,0.92);
+    border-radius: 20px;
+    border: 1px solid rgba(255,255,255,0.8);
+    padding: 20px;
+    display: none;
+    margin-top: 10px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+  }
+  .main-panel.active { display: block; }
+  
+  /* 字母学习区 */
+  .learn-area { text-align: center; padding: 15px 0; }
+  .big-letter {
+    font-size: 100px; font-weight: 800; line-height: 1.1;
+    cursor: pointer; user-select: none; transition: transform 0.2s;
+  }
+  .big-letter:active { transform: scale(0.92); }
+  .letter-hint { font-size: 16px; color: #94a3b8; margin: 5px 0; }
+  .letter-sound-text { font-size: 14px; color: #64748b; margin-bottom: 10px; }
+  .example-word { font-size: 20px; color: #e2e8f0; margin: 8px 0; }
+  .example-word span { color: #667eea; font-weight: 600; }
+  
+  .sound-btn {
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: white; border: none; padding: 10px 28px; border-radius: 25px;
+    font-size: 15px; cursor: pointer; transition: all 0.3s; margin: 8px 0;
+  }
+  .sound-btn:hover { transform: translateY(-2px); box-shadow: 0 4px 15px rgba(102,126,234,0.4); }
+  
+  .level-progress {
+    height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px; margin: 12px 0; overflow: hidden;
+  }
+  .level-progress .fill {
+    height: 100%; background: linear-gradient(90deg,#667eea,#764ba2,#f7971e);
+    border-radius: 3px; transition: width 0.5s;
+  }
+  
+  .nav-row {
+    display: flex; justify-content: space-between; align-items: center; margin-top: 15px;
+    padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.08);
+  }
+  .nav-btn {
+    background: rgba(255,255,255,0.1); border: none; color: #e2e8f0;
+    padding: 8px 18px; border-radius: 12px; cursor: pointer; font-size: 14px;
+    transition: all 0.2s;
+  }
+  .nav-btn:hover { background: rgba(255,255,255,0.2); }
+  .nav-btn:disabled { opacity: 0.3; cursor: default; }
+  
+  .challenge-btn {
+    background: linear-gradient(135deg, #f7971e, #ffd200);
+    color: #1a1a2e; border: none; padding: 12px 32px; border-radius: 25px;
+    font-size: 16px; font-weight: 700; cursor: pointer; transition: all 0.3s;
+    margin: 15px 0;
+  }
+  .challenge-btn:hover { transform: translateY(-2px); box-shadow: 0 4px 20px rgba(247,151,30,0.4); }
+  
+  /* 挑战模式 */
+  .quiz-area { text-align: center; padding: 20px 0; }
+  .quiz-question { font-size: 60px; font-weight: 800; margin: 15px 0; }
+  .quiz-options {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 320px; margin: 15px auto;
+  }
+  .quiz-opt {
+    background: rgba(255,255,255,0.08); border: 2px solid rgba(255,255,255,0.15);
+    border-radius: 14px; padding: 18px; font-size: 28px; font-weight: 700; cursor: pointer;
+    transition: all 0.2s;
+  }
+  .quiz-opt:hover { background: rgba(255,255,255,0.15); }
+  .quiz-opt.correct { border-color: #22c55e; background: rgba(34,197,94,0.2); }
+  .quiz-opt.wrong { border-color: #ef4444; background: rgba(239,68,68,0.2); animation: shake 0.4s; }
+  .quiz-score { font-size: 16px; margin: 10px 0; color: #94a3b8; }
+  .quiz-score span { color: #22c55e; font-weight: 700; font-size: 20px; }
+  .quiz-result {
+    display: none; padding: 20px; text-align: center; margin-top: 10px;
+  }
+  .quiz-result.pass { display: block; }
+  .quiz-result h2 { font-size: 24px; color: #22c55e; margin-bottom: 8px; }
+  .quiz-result p { color: #94a3b8; }
+  
+  /* 总复习 */
+  .review-area { text-align: center; padding: 15px 0; }
+  .review-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+    gap: 8px; margin: 15px 0;
+  }
+  .review-card {
+    aspect-ratio: 1; display: flex; align-items: center; justify-content: center;
+    font-size: 26px; font-weight: 700; border-radius: 12px;
+    background: rgba(255,255,255,0.06); cursor: pointer; transition: all 0.2s;
+  }
+  .review-card:hover { background: rgba(255,255,255,0.15); transform: scale(1.05); }
+  .review-card.known { border-color: #22c55e; background: rgba(34,197,94,0.15); border: 2px solid #22c55e; }
+  .review-card.testing { border-color: #f59e0b; border: 2px solid #f59e0b; animation: pulse 1s; }
+  
+  @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+  @keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-8px); } 50% { transform: translateX(8px); } 75% { transform: translateX(-4px); } }
+  @keyframes confetti-fall { 0% { transform: translateY(-20px) rotate(0deg); opacity:1; } 100% { transform: translateY(100vh) rotate(720deg); opacity:0; } }
+  
+  .confetti { position:fixed; top:0; left:0; right:0; bottom:0; pointer-events:none; z-index:999; }
+  .confetti-piece { position:absolute; width:8px; height:8px; border-radius:3px; animation:confetti-fall 3s ease-out forwards; }
+  
+  .back-btn {
+    background: rgba(255,255,255,0.08); border: none; color: #94a3b8;
+    padding: 6px 14px; border-radius: 10px; cursor: pointer; font-size: 13px; margin-bottom: 10px;
+  }
+  .back-btn:hover { color: #e2e8f0; background: rgba(255,255,255,0.15); }
+  
+  .level-badge {
+    display: inline-block; padding: 3px 12px; border-radius: 20px; font-size: 12px;
+    margin: 5px 0;
+  }
+  .badge-gold { background: rgba(247,151,30,0.2); color: #f59e0b; }
+  .badge-green { background: rgba(34,197,94,0.2); color: #22c55e; }
+  
+  /* 弹窗 */
+  .modal-overlay {
+    display: none; position: fixed; top:0; left:0; right:0; bottom:0;
+    background: rgba(0,0,0,0.7); z-index: 100; align-items: center; justify-content: center;
+  }
+  .modal-overlay.active { display: flex; }
+  .modal-box {
+    background: #1a1a2e; border-radius: 20px; padding: 30px; text-align: center;
+    max-width: 340px; width: 90%; border: 1px solid rgba(255,255,255,0.1);
+  }
+  .modal-box h2 { font-size: 22px; margin-bottom: 10px; }
+  .modal-box p { color: #94a3b8; font-size: 14px; margin-bottom: 20px; }
+  .modal-btn {
+    background: linear-gradient(135deg, #667eea, #764ba2); color: white;
+    border: none; padding: 12px 30px; border-radius: 25px; font-size: 15px; cursor: pointer;
+    transition: all 0.3s; font-weight: 600;
+  }
+  .modal-btn:hover { transform: translateY(-2px); }
+  
+  @media (max-width: 500px) {
+    .level-grid { gap: 8px; }
+    .level-card { padding: 14px; }
+    .big-letter { font-size: 72px; }
+    .quiz-options { grid-template-columns: 1fr 1fr; gap: 8px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header">
+    <h1>🎮 字母大闯关</h1>
+    <p>跟着关卡一步步学，通关就能认识所有字母啦！</p>
+  </div>
+
+  <!-- 关卡选择页 -->
+  <div id="levelSelect">
+    <div class="level-grid" id="levelGrid"></div>
+    <div style="text-align:center;margin-top:10px">
+      <button class="back-btn" onclick="openReview()">📚 总复习</button>
+    </div>
+  </div>
+
+  <!-- 学习面板 -->
+  <div id="learnPanel" class="main-panel">
+    <button class="back-btn" onclick="backToLevels()">← 返回关卡</button>
+    <div class="learn-area">
+      <div class="big-letter" id="bigLetter" onclick="speakLetter()" style="color:#667eea">Aa</div>
+      <div class="letter-hint" id="letterHint">A 的发音: 啊~</div>
+      <div class="letter-sound-text" id="letterSoundText">像 Apple 里的 A</div>
+      <div class="example-word" id="exampleWord">Apple <span>🍎 苹果</span></div>
+      <div class="level-progress"><div class="fill" id="learnFill" style="width:14%"></div></div>
+      <button class="sound-btn" onclick="speakLetter()">🔊 听发音</button>
+    </div>
+    <div style="text-align:center">
+      <button class="challenge-btn" id="challengeBtn" onclick="startQuiz()">🎯 开始挑战</button>
+    </div>
+    <div class="nav-row">
+      <button class="nav-btn" id="prevLBtn" onclick="prevLearn()">◀ 上一个</button>
+      <span class="quiz-score" id="learnProgress">1 / 7</span>
+      <button class="nav-btn" id="nextLBtn" onclick="nextLearn()">下一个 ▶</button>
+    </div>
+  </div>
+
+  <!-- 挑战面板 -->
+  <div id="quizPanel" class="main-panel">
+    <button class="back-btn" onclick="backToLearn()">← 回到学习</button>
+    <div class="quiz-area">
+      <div class="quiz-score">得分: <span id="quizScore">0</span> / <span id="quizTotal">5</span></div>
+      <div class="quiz-question" id="quizQuestion" style="color:#667eea">A</div>
+      <p style="color:#94a3b8;font-size:14px" id="quizPrompt">选出对应的小写字母</p>
+      <div class="quiz-options" id="quizOptions"></div>
+      <div class="quiz-result" id="quizResult">
+        <h2>🎉 挑战通过！</h2>
+        <p>太棒了，继续下一关吧！</p>
+        <button class="sound-btn" style="margin-top:15px" onclick="nextLevel()">下一关 →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 总复习面板 -->
+  <div id="reviewPanel" class="main-panel">
+    <button class="back-btn" onclick="backToLevels()">← 返回关卡</button>
+    <h2 style="text-align:center;margin:10px 0">📚 总复习</h2>
+    <p style="text-align:center;color:#94a3b8;font-size:14px;margin-bottom:15px">点字母听发音，全部认识就通关啦！</p>
+    <div class="review-grid" id="reviewGrid"></div>
+    <div style="text-align:center;margin-top:10px">
+      <button class="sound-btn" onclick="speakRandom()">🔊 随机考考我</button>
+      <button class="sound-btn" style="background:linear-gradient(135deg,#22c55e,#16a34a);margin-left:8px" onclick="showAllConfetti()">🎉 我都认识！</button>
+    </div>
+  </div>
+</div>
+
+<!-- 通关弹窗 -->
+<div class="modal-overlay" id="winModal">
+  <div class="modal-box">
+    <h2>🏆 全部通关！</h2>
+    <p>你太厉害了！26 个字母大小写都学会了！<br>你已经是英语小达人啦！⭐</p>
+    <button class="modal-btn" onclick="closeWinModal()">🌟 太棒了！</button>
+  </div>
+</div>
+
+<script>
+const LETTERS = [
+  { upper:'A', lower:'a', sound:'啊~', word:'Apple', emoji:'🍎', color:'#FF6B6B' },
+  { upper:'B', lower:'b', sound:'波~', word:'Ball', emoji:'⚽', color:'#4ECDC4' },
+  { upper:'C', lower:'c', sound:'科~', word:'Cat', emoji:'🐱', color:'#45B7D1' },
+  { upper:'D', lower:'d', sound:'得~', word:'Dog', emoji:'🐶', color:'#96CEB4' },
+  { upper:'E', lower:'e', sound:'哎~', word:'Egg', emoji:'🥚', color:'#FFEAA7' },
+  { upper:'F', lower:'f', sound:'夫~', word:'Fish', emoji:'🐟', color:'#DDA0DD' },
+  { upper:'G', lower:'g', sound:'哥~', word:'Girl', emoji:'👧', color:'#98D8C8' },
+  { upper:'H', lower:'h', sound:'呵~', word:'Hat', emoji:'🎩', color:'#F7DC6F' },
+  { upper:'I', lower:'i', sound:'衣~', word:'Ice', emoji:'🧊', color:'#85C1E9' },
+  { upper:'J', lower:'j', sound:'鸡~', word:'Jump', emoji:'🦘', color:'#F1948A' },
+  { upper:'K', lower:'k', sound:'科~', word:'Kite', emoji:'🪁', color:'#82E0AA' },
+  { upper:'L', lower:'l', sound:'勒~', word:'Lion', emoji:'🦁', color:'#F8C471' },
+  { upper:'M', lower:'m', sound:'呣~', word:'Moon', emoji:'🌙', color:'#AED6F1' },
+  { upper:'N', lower:'n', sound:'嗯~', word:'Nest', emoji:'🪺', color:'#A3E4D7' },
+  { upper:'O', lower:'o', sound:'哦~', word:'Orange', emoji:'🍊', color:'#F0B27A' },
+  { upper:'P', lower:'p', sound:'泼~', word:'Pig', emoji:'🐷', color:'#F1948A' },
+  { upper:'Q', lower:'q', sound:'科~', word:'Queen', emoji:'👑', color:'#C39BD3' },
+  { upper:'R', lower:'r', sound:'热~', word:'Rabbit', emoji:'🐰', color:'#E8DAEF' },
+  { upper:'S', lower:'s', sound:'丝~', word:'Sun', emoji:'☀️', color:'#F9E79F' },
+  { upper:'T', lower:'t', sound:'特~', word:'Tree', emoji:'🌳', color:'#ABEBC6' },
+  { upper:'U', lower:'u', sound:'啊~', word:'Umbrella', emoji:'🌂', color:'#85C1E9' },
+  { upper:'V', lower:'v', sound:'呜~', word:'Violin', emoji:'🎻', color:'#D7BDE2' },
+  { upper:'W', lower:'w', sound:'喔~', word:'Water', emoji:'💧', color:'#A9CCE3' },
+  { upper:'X', lower:'x', sound:'科斯', word:'X-ray', emoji:'🩻', color:'#AAB7B8' },
+  { upper:'Y', lower:'y', sound:'耶~', word:'Yoyo', emoji:'🪀', color:'#FAD7A0' },
+  { upper:'Z', lower:'z', sound:'资~', word:'Zebra', emoji:'🦓', color:'#D5D8DC' }
+];
+
+const LEVELS = [
+  { name:'第一关', letters:['A','B','C','D','E','F','G'], emoji:'🌱', desc:'前 7 个字母' },
+  { name:'第二关', letters:['H','I','J','K','L','M','N'], emoji:'🌿', desc:'再来 7 个' },
+  { name:'第三关', letters:['O','P','Q','R','S','T'], emoji:'🌳', desc:'第 3 批' },
+  { name:'第四关', letters:['U','V','W','X','Y','Z'], emoji:'🎄', desc:'最后 6 个' }
+];
+
+let state = {
+  currentLevel: -1,
+  currentIdx: 0,
+  levelProgress: [],
+  quizState: null,
+  knowsAll: false
+};
+
+function shuffle(a) { for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
+
+// ========== 语音 ==========
+function speak(t) {
+  if(!window.speechSynthesis) return;
+  window.speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(t); u.lang='en-US'; u.rate=0.85; u.pitch=1.1;
+  window.speechSynthesis.speak(u);
+}
+
+function speakLetter() {
+  const l = getCurrentLetter();
+  if (l) speak(l.word);
+}
+
+function speakRandom() {
+  const i = Math.floor(Math.random()*26);
+  const l = LETTERS[i];
+  speak(l.word);
+}
+
+function getLevelLetters(levelIdx) {
+  return LEVELS[levelIdx].letters.map(c => LETTERS.find(l => l.upper === c));
+}
+
+function getCurrentLetter() {
+  if (state.currentLevel < 0) return null;
+  const ll = getLevelLetters(state.currentLevel);
+  return ll[state.currentIdx];
+}
+
+// ========== 关卡选择 ==========
+function renderLevels() {
+  const grid = document.getElementById('levelGrid');
+  grid.innerHTML = '';
+  
+  // 读取进度
+  const saved = localStorage.getItem('letterGameProgress');
+  state.levelProgress = saved ? JSON.parse(saved) : [false,false,false,false];
+  state.knowsAll = state.levelProgress.every(Boolean);
+  
+  LEVELS.forEach((lv, i) => {
+    const card = document.createElement('div');
+    card.className = 'level-card';
+    const unlocked = i === 0 || state.levelProgress[i-1];
+    card.classList.add(unlocked ? 'current' : 'locked');
+    if (state.levelProgress[i]) {
+      card.classList.remove('current');
+      card.classList.add('completed');
+    }
+    
+    const preview = lv.letters.map(c => {
+      const l = LETTERS.find(x => x.upper === c);
+      return l ? l.upper+l.lower : c;
+    }).join(' ');
+    
+    card.innerHTML = `
+      <div class="stars">${state.levelProgress[i] ? '⭐'.repeat(i+1) : '🔒'}</div>
+      <div class="num">${lv.emoji}</div>
+      <div class="title">${lv.name} · ${lv.desc}</div>
+      <div class="letters-preview">${preview}</div>
+    `;
+    
+    if (unlocked) {
+      card.onclick = () => openLevel(i);
+    }
+    grid.appendChild(card);
+  });
+}
+
+function openLevel(idx) {
+  state.currentLevel = idx;
+  state.currentIdx = 0;
+  document.getElementById('levelSelect').style.display = 'none';
+  document.getElementById('learnPanel').classList.add('active');
+  showLearnLetter();
+}
+
+function backToLevels() {
+  document.getElementById('learnPanel').classList.remove('active');
+  document.getElementById('quizPanel').classList.remove('active');
+  document.getElementById('reviewPanel').classList.remove('active');
+  document.getElementById('levelSelect').style.display = 'block';
+  state.currentLevel = -1;
+  renderLevels();
+}
+
+// ========== 学习模式 ==========
+function showLearnLetter() {
+  const l = getCurrentLetter();
+  if (!l) return;
+  const ll = getLevelLetters(state.currentLevel);
+  
+  document.getElementById('bigLetter').textContent = l.upper + l.lower;
+  document.getElementById('bigLetter').style.color = l.color;
+  document.getElementById('letterHint').textContent = l.upper + ' 的发音: ' + l.sound;
+  document.getElementById('letterSoundText').textContent = '像 ' + l.word + ' 里的 ' + l.upper;
+  document.getElementById('exampleWord').innerHTML = l.word + ' ' + l.emoji + ' <span>' + l.cn + '</span>';
+  document.getElementById('learnProgress').textContent = (state.currentIdx+1) + ' / ' + ll.length;
+  document.getElementById('learnFill').style.width = ((state.currentIdx+1)/ll.length*100) + '%';
+  document.getElementById('prevLBtn').disabled = state.currentIdx === 0;
+  document.getElementById('nextLBtn').disabled = state.currentIdx === ll.length-1;
+}
+
+function nextLearn() {
+  const ll = getLevelLetters(state.currentLevel);
+  if (state.currentIdx < ll.length-1) { state.currentIdx++; showLearnLetter(); }
+}
+
+function prevLearn() {
+  if (state.currentIdx > 0) { state.currentIdx--; showLearnLetter(); }
+}
+
+document.addEventListener('keydown', e => {
+  if (document.getElementById('learnPanel').classList.contains('active')) {
+    if (e.key==='ArrowRight') nextLearn();
+    if (e.key==='ArrowLeft') prevLearn();
+    if (e.key===' ') { e.preventDefault(); speakLetter(); }
+  }
+});
+
+// ========== 挑战 ==========
+function startQuiz() {
+  const ll = getLevelLetters(state.currentLevel);
+  if (state.levelProgress[state.currentLevel]) {
+    // 已经通关 - 直接到下一关
+    nextLevel();
+    return;
+  }
+  
+  document.getElementById('learnPanel').classList.remove('active');
+  document.getElementById('quizPanel').classList.add('active');
+  
+  state.quizState = {
+    questions: shuffle([...ll]),
+    currentQ: 0,
+    score: 0,
+    total: Math.min(5, ll.length)
+  };
+  showQuiz();
+}
+
+function showQuiz() {
+  const qs = state.quizState;
+  if (qs.currentQ >= qs.total) {
+    // 完成
+    document.getElementById('quizResult').classList.add('pass');
+    document.getElementById('quizOptions').innerHTML = '';
+    document.getElementById('quizQuestion').style.display = 'none';
+    document.getElementById('quizPrompt').style.display = 'none';
+    saveProgress();
+    showConfetti();
+    return;
+  }
+  
+  document.getElementById('quizResult').classList.remove('pass');
+  document.getElementById('quizQuestion').style.display = 'block';
+  document.getElementById('quizPrompt').style.display = 'block';
+  document.getElementById('quizScore').textContent = qs.score;
+  document.getElementById('quizTotal').textContent = qs.total;
+  
+  const q = qs.questions[qs.currentQ];
+  // 随机决定考大写→小写 还是 小写→大写
+  const dir = Math.random() > 0.5;
+  document.getElementById('quizQuestion').textContent = dir ? q.upper : q.lower;
+  document.getElementById('quizQuestion').style.color = q.color;
+  document.getElementById('quizPrompt').textContent = dir ? '选出对应的小写字母' : '选出对应的大写字母';
+  
+  // 生成选项：正确答案 + 3个干扰项
+  const correct = dir ? q.lower : q.upper;
+  const wrongPool = LETTERS.filter(x => (dir ? x.lower : x.upper) !== correct);
+  const wrongs = shuffle(wrongPool).slice(0, 3).map(x => dir ? x.lower : x.upper);
+  const options = shuffle([correct, ...wrongs]);
+  
+  const container = document.getElementById('quizOptions');
+  container.innerHTML = '';
+  options.forEach(opt => {
+    const btn = document.createElement('div');
+    btn.className = 'quiz-opt';
+    btn.textContent = opt;
+    btn.onclick = () => {
+      if (btn.classList.contains('correct') || btn.classList.contains('wrong')) return;
+      if (opt === correct) {
+        btn.classList.add('correct');
+        qs.score++;
+        document.getElementById('quizScore').textContent = qs.score;
+        setTimeout(() => { qs.currentQ++; showQuiz(); }, 600);
+      } else {
+        btn.classList.add('wrong');
+        // 高亮正确答案
+        container.querySelectorAll('.quiz-opt').forEach(b => {
+          if (b.textContent === correct) b.classList.add('correct');
+        });
+        setTimeout(() => { qs.currentQ++; showQuiz(); }, 800);
+      }
+    };
+    container.appendChild(btn);
+  });
+}
+
+function saveProgress() {
+  state.levelProgress[state.currentLevel] = true;
+  localStorage.setItem('letterGameProgress', JSON.stringify(state.levelProgress));
+}
+
+function nextLevel() {
+  document.getElementById('quizPanel').classList.remove('active');
+  document.getElementById('quizResult').classList.remove('pass');
+  
+  if (state.currentLevel < 3) {
+    state.currentLevel++;
+    state.currentIdx = 0;
+    document.getElementById('learnPanel').classList.add('active');
+    showLearnLetter();
+  } else {
+    // 全部通关！
+    backToLevels();
+    document.getElementById('winModal').classList.add('active');
+    showBigConfetti();
+  }
+}
+
+// ========== 总复习 ==========
+function openReview() {
+  document.getElementById('levelSelect').style.display = 'none';
+  document.getElementById('reviewPanel').classList.add('active');
+  
+  const grid = document.getElementById('reviewGrid');
+  grid.innerHTML = '';
+  
+  // 打乱顺序
+  const shuffled = shuffle([...LETTERS]);
+  
+  shuffled.forEach(l => {
+    const card = document.createElement('div');
+    card.className = 'review-card';
+    card.textContent = l.upper + l.lower;
+    card.style.color = l.color;
+    card.onclick = () => {
+      speak(l.word);
+      card.classList.add('testing');
+      setTimeout(() => card.classList.remove('testing'), 600);
+    };
+    grid.appendChild(card);
+  });
+}
+
+// ========== 特效 ==========
+function showConfetti() {
+  const colors = ['#FF6B6B','#4ECDC4','#45B7D1','#FFEAA7','#DDA0DD','#F7DC6F','#22c55e','#667eea'];
+  const c = document.createElement('div'); c.className='confetti'; document.body.appendChild(c);
+  for(let i=0;i<40;i++){
+    const p=document.createElement('div'); p.className='confetti-piece';
+    p.style.left=Math.random()*100+'%'; p.style.top='-10px';
+    p.style.background=colors[Math.floor(Math.random()*colors.length)];
+    p.style.animationDelay=Math.random()*1.5+'s';
+    p.style.width=(4+Math.random()*6)+'px'; p.style.height=(4+Math.random()*6)+'px';
+    c.appendChild(p);
+  }
+  setTimeout(()=>c.remove(),4000);
+}
+
+function showBigConfetti() {
+  const colors = ['#FF6B6B','#4ECDC4','#45B7D1','#FFEAA7','#DDA0DD','#F7DC6F','#22c55e','#667eea','#f59e0b','#a855f7'];
+  const c = document.createElement('div'); c.className='confetti'; document.body.appendChild(c);
+  for(let i=0;i<100;i++){
+    const p=document.createElement('div'); p.className='confetti-piece';
+    p.style.left=Math.random()*100+'%'; p.style.top='-10px';
+    p.style.background=colors[Math.floor(Math.random()*colors.length)];
+    p.style.animationDelay=Math.random()*3+'s';
+    p.style.width=(5+Math.random()*10)+'px'; p.style.height=(5+Math.random()*10)+'px';
+    c.appendChild(p);
+  }
+  setTimeout(()=>c.remove(),5000);
+}
+
+function showAllConfetti() {
+  showBigConfetti();
+}
+
+function closeWinModal() {
+  document.getElementById('winModal').classList.remove('active');
+}
+
+// ========== 初始化 ==========
+renderLevels();
+</script>
+<script src="word-game.js"></script>
+<script src="mc-adventure.js"></script>
+</body>
+</html>

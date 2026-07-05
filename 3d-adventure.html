@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🎮 字母大冒险 3D</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #1a1a2e;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: white;
+    user-select: none;
+  }
+  
+  #gameCanvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+  }
+  
+  /* HUD */
+  #hud {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    padding: 15px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    z-index: 10;
+    pointer-events: none;
+  }
+  #hud-left { display: flex; gap: 15px; align-items: center; }
+  .hp-heart { font-size: 22px; transition: all 0.3s; }
+  .hp-heart.lost { opacity: 0.2; filter: grayscale(1); }
+  #levelTitle {
+    background: rgba(0,0,0,0.6);
+    padding: 6px 16px;
+    border-radius: 20px;
+    font-size: 14px;
+    border: 1px solid rgba(255,255,255,0.15);
+  }
+  #backBtn {
+    background: rgba(0,0,0,0.6);
+    border: 1px solid rgba(255,255,255,0.2);
+    color: white;
+    padding: 8px 16px;
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 13px;
+    pointer-events: auto;
+    transition: all 0.2s;
+  }
+  #backBtn:hover { background: rgba(255,255,255,0.15); }
+  
+  /* 任务卡片 */
+  #questCard {
+    position: fixed;
+    bottom: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.85);
+    border: 2px solid rgba(255,255,255,0.15);
+    border-radius: 16px;
+    padding: 18px 24px;
+    z-index: 10;
+    text-align: center;
+    min-width: 300px;
+    backdrop-filter: blur(10px);
+    transition: all 0.3s;
+  }
+  #questCard .hint { font-size: 14px; color: #94a3b8; margin-bottom: 6px; }
+  #questCard .word {
+    font-size: 36px; font-weight: 800;
+    letter-spacing: 6px; margin: 8px 0;
+  }
+  #questCard .word .known { color: #60a5fa; }
+  #questCard .word .unknown { color: #fbbf24; text-decoration: underline; text-decoration-style: wavy; }
+  #questCard .action-hint { font-size: 13px; color: #64748b; }
+  
+  /* 麦克风按钮 */
+  #micBtn {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    width: 64px; height: 64px;
+    border-radius: 50%;
+    border: 3px solid rgba(255,255,255,0.3);
+    background: rgba(0,0,0,0.7);
+    color: white;
+    font-size: 28px;
+    cursor: pointer;
+    transition: all 0.3s;
+    pointer-events: auto;
+    backdrop-filter: blur(10px);
+  }
+  #micBtn:hover { border-color: #60a5fa; transform: translateX(-50%) scale(1.05); }
+  #micBtn.listening {
+    border-color: #ef4444;
+    animation: micPulse 0.8s infinite alternate;
+    box-shadow: 0 0 30px rgba(239,68,68,0.4);
+  }
+  @keyframes micPulse { from { box-shadow: 0 0 10px rgba(239,68,68,0.4); } to { box-shadow: 0 0 40px rgba(239,68,68,0.8); } }
+  
+  /* 反馈 */
+  #feedback {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 20;
+    font-size: 60px;
+    pointer-events: none;
+    opacity: 0;
+    transition: all 0.4s;
+  }
+  #feedback.show { opacity: 1; transform: translate(-50%, -50%) scale(1.3); }
+  #feedback.correct { color: #4ade80; }
+  #feedback.wrong { color: #ef4444; }
+  
+  /* 识别文字 */
+  #recogText {
+    position: fixed;
+    bottom: 95px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    font-size: 16px;
+    color: #94a3b8;
+    background: rgba(0,0,0,0.5);
+    padding: 4px 14px;
+    border-radius: 10px;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  #recogText.show { opacity: 1; }
+  
+  /* 选择关卡 */
+  #levelSelect {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: linear-gradient(180deg, #1a1a3e, #2d1b69);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 50;
+  }
+  #levelSelect h1 { font-size: 2em; margin-bottom: 5px; }
+  #levelSelect p { color: #94a3b8; margin-bottom: 25px; }
+  .lv-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    max-width: 400px;
+  }
+  .lv-card {
+    background: rgba(255,255,255,0.08);
+    border: 2px solid rgba(255,255,255,0.1);
+    border-radius: 14px;
+    padding: 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s;
+  }
+  .lv-card:hover { border-color: #60a5fa; transform: translateY(-3px); }
+  .lv-card .emoji { font-size: 30px; }
+  .lv-card .name { font-size: 14px; margin-top: 5px; font-weight: 600; }
+  .lv-card .desc { font-size: 12px; color: #64748b; margin-top: 3px; }
+  
+  @media (max-width: 500px) {
+    #questCard { min-width: auto; width: 90%; padding: 14px; bottom: 70px; }
+    #questCard .word { font-size: 28px; }
+    .lv-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- 关卡选择 -->
+<div id="levelSelect">
+  <h1>🎮 字母大冒险 3D</h1>
+  <p>对着麦克风读单词，帮 Steve 建造房子！</p>
+  <div class="lv-grid" id="levelGrid"></div>
+</div>
+
+<!-- HUD -->
+<div id="hud">
+  <div id="hud-left">
+    <button id="backBtn" onclick="showLevelSelect()">← 返回</button>
+    <span id="levelTitle">🌱 第一关</span>
+    <span id="hpDisplay"></span>
+  </div>
+  <div style="font-size:13px;color:#94a3b8;background:rgba(0,0,0,0.4);padding:4px 12px;border-radius:10px">
+    🏠 <span id="blockCount">0</span>
+  </div>
+</div>
+
+<!-- 3D Canvas -->
+<div id="gameCanvas"></div>
+
+<!-- 任务 -->
+<div id="questCard">
+  <div class="hint" id="questHint">🐱 读出发音消灭苦力怕，建造房子！</div>
+  <div class="word" id="questWord">C<span class="unknown">___</span>T</div>
+  <div class="action-hint">🎤 按住麦克风按钮读单词</div>
+</div>
+
+<!-- 麦克风 -->
+<button id="micBtn" onmousedown="startListening()" onmouseup="stopListening()" ontouchstart="startListening()" ontouchend="stopListening()">🎤</button>
+
+<!-- 反馈 -->
+<div id="feedback"></div>
+<div id="recogText"></div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ===== 游戏数据 =====
+const LEVELS = [
+  { name:'第一关', emoji:'🌱', words:[
+    { word:'CAT', parts:['C','A','T'], hint:'🐱 喵星人' },
+    { word:'DOG', parts:['D','O','G'], hint:'🐶 狗狗' },
+    { word:'SUN', parts:['S','U','N'], hint:'☀️ 太阳' }
+  ]},
+  { name:'第二关', emoji:'🌿', words:[
+    { word:'BED', parts:['B','E','D'], hint:'🛏️ 床' },
+    { word:'FISH', parts:['F','I','SH'], hint:'🐟 小鱼' },
+    { word:'BALL', parts:['B','A','LL'], hint:'⚽ 球' }
+  ]},
+  { name:'第三关', emoji:'🌳', words:[
+    { word:'APPLE', parts:['A','PP','LE'], hint:'🍎 苹果' },
+    { word:'HAPPY', parts:['H','A','PPY'], hint:'😊 快乐' },
+    { word:'CLOUD', parts:['C','LO','UD'], hint:'☁️ 云' }
+  ]}
+];
+
+let gameState = {
+  level: 0,
+  wordIdx: 0,
+  hp: 5,
+  maxHp: 5,
+  blocks: 0,
+  listening: false,
+  recognition: null,
+  animating: false,
+  started: false
+};
+
+// ===== 关卡选择 =====
+function showLevelSelect() {
+  document.getElementById('levelSelect').style.display = 'flex';
+  document.getElementById('hud').style.display = 'none';
+  document.getElementById('questCard').style.display = 'none';
+  document.getElementById('micBtn').style.display = 'none';
+  if (gameState.started) cleanupScene();
+}
+
+function buildLevelSelect() {
+  const grid = document.getElementById('levelGrid');
+  grid.innerHTML = LEVELS.map((lv, i) => `
+    <div class="lv-card" onclick="startLevel(${i})">
+      <div class="emoji">${lv.emoji}</div>
+      <div class="name">${lv.name}</div>
+      <div class="desc">${lv.words.length} 个单词</div>
+    </div>
+  `).join('');
+}
+
+window.showLevelSelect = showLevelSelect;
+window.buildLevelSelect = buildLevelSelect;
+
+// ===== Three.js 3D 世界 =====
+let scene, camera, renderer, steve, ground, houseBlocks = [], creeper = null;
+const BLOCK_SIZE = 1;
+const MOVE_SPEED = 0.05;
+let targetX = 0;
+let isWalking = false;
+
+function initScene() {
+  const container = document.getElementById('gameCanvas');
+  
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x87CEEB);
+  scene.fog = new THREE.Fog(0x87CEEB, 20, 40);
+  
+  // 相机
+  camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 100);
+  camera.position.set(12, 10, 12);
+  camera.lookAt(0, 0, 0);
+  
+  // 渲染器
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(container.clientWidth, container.clientHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  container.appendChild(renderer.domElement);
+  
+  // 光照
+  const ambient = new THREE.AmbientLight(0x404060, 0.6);
+  scene.add(ambient);
+  
+  const sun = new THREE.DirectionalLight(0xffeedd, 1.2);
+  sun.position.set(10, 20, 5);
+  sun.castShadow = true;
+  sun.shadow.mapSize.width = 1024;
+  sun.shadow.mapSize.height = 1024;
+  scene.add(sun);
+  
+  const hemi = new THREE.HemisphereLight(0x87CEEB, 0x3a7d44, 0.5);
+  scene.add(hemi);
+  
+  // 地面
+  createGround();
+  
+  // Steve
+  createSteve();
+  
+  // 房子地基标记
+  createHouseFoundation();
+  
+  window.addEventListener('resize', onResize);
+  
+  animate();
+  gameState.started = true;
+  
+  // 显示 HUD
+  document.getElementById('hud').style.display = 'flex';
+  document.getElementById('questCard').style.display = 'block';
+  document.getElementById('micBtn').style.display = 'block';
+}
+
+function createGround() {
+  // 草地
+  const groundGeo = new THREE.PlaneGeometry(30, 30);
+  const groundMat = new THREE.MeshStandardMaterial({
+    color: 0x7CB342,
+    roughness: 0.9
+  });
+  ground = new THREE.Mesh(groundGeo, groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.5;
+  ground.receiveShadow = true;
+  scene.add(ground);
+  
+  // 网格辅助线（Minecraft 风格）
+  const grid = new THREE.GridHelper(30, 30, 0x5a8f2e, 0x5a8f2e);
+  grid.position.y = -0.45;
+  grid.material.transparent = true;
+  grid.material.opacity = 0.3;
+  scene.add(grid);
+}
+
+function createSteve() {
+  const group = new THREE.Group();
+  
+  // 身体
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x4A90D9 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.7, 0.4), bodyMat);
+  body.position.y = 0.35;
+  body.castShadow = true;
+  group.add(body);
+  
+  // 头
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xD2A679 });
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), headMat);
+  head.position.y = 0.95;
+  head.castShadow = true;
+  group.add(head);
+  
+  // 眼睛
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x2c3e50 });
+  const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.05), eyeMat);
+  eyeL.position.set(-0.15, 0.95, 0.28);
+  group.add(eyeL);
+  const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.05), eyeMat);
+  eyeR.position.set(0.15, 0.95, 0.28);
+  group.add(eyeR);
+  
+  // 嘴巴
+  const mouthMat = new THREE.MeshStandardMaterial({ color: 0x8B6914 });
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 0.05), mouthMat);
+  mouth.position.set(0, 0.82, 0.28);
+  group.add(mouth);
+  
+  // 手臂
+  const armMat = new THREE.MeshStandardMaterial({ color: 0xD2A679 });
+  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.4, 0.15), armMat);
+  armL.position.set(-0.42, 0.45, 0);
+  group.add(armL);
+  const armR = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.4, 0.15), armMat);
+  armR.position.set(0.42, 0.45, 0);
+  group.add(armR);
+  
+  // 腿
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x2c3e50 });
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.25, 0.2), legMat);
+  legL.position.set(-0.15, 0.12, 0);
+  group.add(legL);
+  const legR = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.25, 0.2), legMat);
+  legR.position.set(0.15, 0.12, 0);
+  group.add(legR);
+  
+  // 剑
+  const swordMat = new THREE.MeshStandardMaterial({ color: 0x888888 });
+  const sword = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.4, 0.05), swordMat);
+  sword.position.set(0.55, 0.5, 0);
+  sword.rotation.z = Math.PI / 4;
+  group.add(sword);
+  
+  group.position.set(-6, 0, 0);
+  steve = group;
+  scene.add(group);
+}
+
+function createHouseFoundation() {
+  // 用半透明方块标记房子范围
+  for (let x = 2; x <= 4; x++) {
+    for (let z = -1; z <= 1; z++) {
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0x8B4513,
+        transparent: true,
+        opacity: 0.2
+      });
+      const block = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.1, 0.95), mat);
+      block.position.set(x + 0.5, -0.45, z + 0.5);
+      scene.add(block);
+    }
+  }
+  
+  // 标记线
+  const points = [
+    new THREE.Vector3(2, 0, -1), new THREE.Vector3(5, 0, -1),
+    new THREE.Vector3(5, 0, 2), new THREE.Vector3(2, 0, 2),
+    new THREE.Vector3(2, 0, -1)
+  ];
+  const lineGeo = new THREE.BufferGeometry().setFromPoints(points);
+  const lineMat = new THREE.LineBasicMaterial({ color: 0xFFD700, transparent: true, opacity: 0.4 });
+  const line = new THREE.Line(lineGeo, lineMat);
+  line.position.y = -0.3;
+  scene.add(line);
+  
+  // 牌子 "新家"
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#8B4513';
+  ctx.fillRect(0, 0, 128, 64);
+  ctx.fillStyle = '#FFD700';
+  ctx.font = '28px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('🏠', 64, 44);
+  const texture = new THREE.CanvasTexture(canvas);
+  const signMat = new THREE.MeshStandardMaterial({ map: texture, transparent: true });
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.5), signMat);
+  sign.position.set(6.5, 0.3, 0.5);
+  sign.rotation.y = -Math.PI / 4;
+  scene.add(sign);
+}
+
+function addBlock(color = 0x8B4513) {
+  const row = Math.floor(houseBlocks.length / 9);  // 3x3 grid per row
+  const pos = houseBlocks.length % 9;
+  const col = pos % 3;
+  const depth = Math.floor(pos / 3);
+  
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.7 });
+  const block = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.95, 0.95), mat);
+  block.position.set(2.5 + col, row + 0.5, depth - 0.5);
+  block.castShadow = true;
+  block.receiveShadow = true;
+  scene.add(block);
+  houseBlocks.push(block);
+  
+  document.getElementById('blockCount').textContent = houseBlocks.length;
+}
+
+function spawnCreeper() {
+  if (creeper) {
+    scene.remove(creeper);
+    creeper = null;
+  }
+  
+  const group = new THREE.Group();
+  
+  // 身体
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x4CAF50 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.6, 0.4), bodyMat);
+  body.position.y = 0.3;
+  group.add(body);
+  
+  // 头
+  const headMat = new THREE.MeshStandardMaterial({ color: 0x4CAF50 });
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), headMat);
+  head.position.y = 0.9;
+  group.add(head);
+  
+  // 眼睛
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1B5E20 });
+  const el = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.05), eyeMat);
+  el.position.set(-0.15, 0.95, 0.35);
+  group.add(el);
+  const er = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.05), eyeMat);
+  er.position.set(0.15, 0.95, 0.35);
+  group.add(er);
+  
+  // 嘴
+  const mouthMat = new THREE.MeshStandardMaterial({ color: 0x1B5E20 });
+  for (let i = 0; i < 3; i++) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.05), mouthMat);
+    m.position.set(-0.12 + i * 0.12, 0.82, 0.35);
+    group.add(m);
+  }
+  
+  // 腿
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x4CAF50 });
+  const ll = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.2, 0.15), legMat);
+  ll.position.set(-0.15, 0.1, 0);
+  group.add(ll);
+  const lr = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.2, 0.15), legMat);
+  lr.position.set(0.15, 0.1, 0);
+  group.add(lr);
+  
+  group.position.set(5, 0, 0);
+  creeper = group;
+  scene.add(group);
+  
+  // 苦力怕闪烁靠近
+  let step = 0;
+  const creepInterval = setInterval(() => {
+    if (!creeper) { clearInterval(creepInterval); return; }
+    step++;
+    creeper.position.x = 5 - step * 0.3;
+    if (step >= 8) {
+      clearInterval(creepInterval);
+      // 苦力怕爆炸 - 扣血
+      if (creeper) {
+        scene.remove(creeper);
+        creeper = null;
+      }
+      gameState.hp--;
+      updateHp();
+      showFeedback('💥', 'wrong');
+      if (gameState.hp <= 0) {
+        gameOver();
+      }
+    }
+  }, 300);
+}
+
+function updateHp() {
+  const hpEl = document.getElementById('hpDisplay');
+  hpEl.innerHTML = '';
+  for (let i = 0; i < gameState.maxHp; i++) {
+    const h = document.createElement('span');
+    h.className = 'hp-heart' + (i >= gameState.hp ? ' lost' : '');
+    h.textContent = '❤️';
+    hpEl.appendChild(h);
+  }
+}
+
+function showFeedback(text, type) {
+  const el = document.getElementById('feedback');
+  el.textContent = text;
+  el.className = 'show ' + type;
+  setTimeout(() => el.className = '', 800);
+}
+
+function showLevel() {
+  const lv = LEVELS[gameState.level];
+  document.getElementById('levelTitle').textContent = `${lv.emoji} ${lv.name}`;
+  showQuest();
+}
+
+function showQuest() {
+  const lv = LEVELS[gameState.level];
+  const w = lv.words[gameState.wordIdx];
+  if (!w) {
+    // 通关了
+    document.getElementById('questCard').innerHTML = `
+      <div style="font-size:40px">🎉</div>
+      <div style="font-size:20px;margin:10px 0">${lv.name} 通关！</div>
+      <div style="font-size:14px;color:#94a3b8">房子又长大了！</div>
+    `;
+    return;
+  }
+  
+  // 随机挖空一个字母
+  const blankIdx = Math.floor(Math.random() * w.word.length);
+  const display = w.word.split('').map((c, i) => 
+    i === blankIdx ? `<span class="unknown">___</span>` : `<span class="known">${c}</span>`
+  ).join('');
+  
+  document.getElementById('questHint').textContent = w.hint;
+  document.getElementById('questWord').innerHTML = display;
+  
+  // 保存当前要识别的单词
+  gameState.currentWord = w.word.toLowerCase();
+}
+
+// ===== 语音识别 =====
+function initSpeech() {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    document.querySelector('.action-hint').textContent = '⚠️ 浏览器不支持语音，请用 Chrome';
+    return;
+  }
+  
+  gameState.recognition = new SpeechRecognition();
+  gameState.recognition.lang = 'en-US';
+  gameState.recognition.continuous = false;
+  gameState.recognition.interimResults = true;
+  
+  gameState.recognition.onresult = (e) => {
+    let transcript = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      transcript += e.results[i][0].transcript;
+    }
+    const clean = transcript.trim().toLowerCase().replace(/[^a-z]/g, '');
+    document.getElementById('recogText').textContent = '你说: ' + clean;
+    document.getElementById('recogText').classList.add('show');
+    
+    // 比对
+    if (gameState.currentWord && clean === gameState.currentWord) {
+      onCorrect();
+    }
+  };
+  
+  gameState.recognition.onerror = (e) => {
+    console.log('Speech error:', e.error);
+  };
+}
+
+window.startListening = function() {
+  if (!gameState.recognition) return;
+  try {
+    gameState.recognition.start();
+    document.getElementById('micBtn').classList.add('listening');
+  } catch(e) {}
+};
+
+window.stopListening = function() {
+  if (!gameState.recognition) return;
+  try {
+    gameState.recognition.stop();
+    document.getElementById('micBtn').classList.remove('listening');
+  } catch(e) {}
+};
+
+function onCorrect() {
+  if (gameState.animating) return;
+  gameState.animating = true;
+  
+  showFeedback('✅', 'correct');
+  
+  // Steve 前进 + 走路动画
+  isWalking = true;
+  targetX = steve.position.x + 1.2;
+  
+  setTimeout(() => {
+    // 加一块砖
+    const colors = [0x8B4513, 0xA0522D, 0xCD853F, 0xDEB887, 0xD2691E];
+    addBlock(colors[houseBlocks.length % colors.length]);
+    
+    // 清苦力怕
+    if (creeper) { scene.remove(creeper); creeper = null; }
+    
+    gameState.blocks++;
+    gameState.wordIdx++;
+    gameState.animating = false;
+    
+    // 下一题
+    const lv = LEVELS[gameState.level];
+    if (gameState.wordIdx >= lv.words.length) {
+      // 通关
+      showLevelComplete();
+    } else {
+      showQuest();
+    }
+  }, 1000);
+}
+
+function showLevelComplete() {
+  // 建一个屋顶
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0xE53935 });
+  for (let x = 0; x < 3; x++) {
+    for (let z = 0; z < 3; z++) {
+      const block = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.3, 0.95), roofMat);
+      block.position.set(2.5 + x, 1.5, z - 0.5);
+      scene.add(block);
+      houseBlocks.push(block);
+    }
+  }
+  document.getElementById('blockCount').textContent = houseBlocks.length;
+  
+  if (gameState.level < LEVELS.length - 1) {
+    document.getElementById('questCard').innerHTML = `
+      <div style="font-size:36px">🏡</div>
+      <div style="font-size:18px;margin:8px 0">房子盖好了！</div>
+      <button class="speak-btn" style="pointer-events:auto;cursor:pointer;margin-top:10px" onclick="nextLevel()">
+        下一关 →
+      </button>
+    `;
+  } else {
+    document.getElementById('questCard').innerHTML = `
+      <div style="font-size:48px">🏆</div>
+      <div style="font-size:20px;margin:10px 0">全部通关！</div>
+      <div style="font-size:14px;color:#94a3b8">你帮 Steve 盖了一栋大房子！</div>
+      <button class="speak-btn" style="pointer-events:auto;cursor:pointer;margin-top:10px" onclick="showLevelSelect()">
+        🎮 继续玩
+      </button>
+    `;
+  }
+}
+
+window.nextLevel = function() {
+  gameState.level++;
+  gameState.wordIdx = 0;
+  gameState.hp = gameState.maxHp;
+  updateHp();
+  showLevel();
+};
+
+// ===== 动画循环 =====
+function animate() {
+  requestAnimationFrame(animate);
+  
+  // Steve 走路
+  if (isWalking && steve) {
+    steve.position.x += (targetX - steve.position.x) * 0.08;
+    // 上下晃动模拟走路
+    steve.position.y = 0.1 * Math.sin(Date.now() / 100 * 8);
+    if (Math.abs(steve.position.x - targetX) < 0.05) {
+      steve.position.x = targetX;
+      steve.position.y = 0;
+      isWalking = false;
+    }
+  }
+  
+  // 苦力怕闪烁
+  if (creeper) {
+    creeper.position.y = 0.1 * Math.sin(Date.now() / 200);
+  }
+  
+  renderer.render(scene, camera);
+}
+
+function onResize() {
+  const container = document.getElementById('gameCanvas');
+  camera.aspect = container.clientWidth / container.clientHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(container.clientWidth, container.clientHeight);
+}
+
+// ===== Game Over =====
+function gameOver() {
+  document.getElementById('questCard').innerHTML = `
+    <div style="font-size:48px">💀</div>
+    <div style="font-size:18px;margin:8px 0;color:#ef4444">游戏结束</div>
+    <div style="font-size:14px;color:#94a3b8">再试一次吧！</div>
+    <button class="speak-btn" style="pointer-events:auto;cursor:pointer;margin-top:10px" onclick="restartLevel()">
+      🔄 重新开始
+    </button>
+  `;
+}
+
+window.restartLevel = function() {
+  gameState.hp = gameState.maxHp;
+  gameState.wordIdx = 0;
+  updateHp();
+  showLevel();
+};
+
+function cleanupScene() {
+  if (renderer) {
+    renderer.dispose();
+    renderer.domElement.remove();
+  }
+  scene = null;
+  steve = null;
+  creeper = null;
+  houseBlocks = [];
+  gameState.started = false;
+}
+
+// ===== 启动关卡 =====
+window.startLevel = function(idx) {
+  gameState.level = idx;
+  gameState.wordIdx = 0;
+  gameState.hp = gameState.maxHp;
+  gameState.blocks = 0;
+  houseBlocks = [];
+  
+  document.getElementById('levelSelect').style.display = 'none';
+  
+  if (gameState.started) cleanupScene();
+  
+  setTimeout(() => {
+    initScene();
+    updateHp();
+    showLevel();
+    initSpeech();
+  }, 100);
+};
+
+// ===== 初始化 =====
+buildLevelSelect();
+</script>
+</body>
+</html>

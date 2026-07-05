@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>字母大冒险 - 3D</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800&display=swap');
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#1a1a2e;font-family:'Nunito',sans-serif;color:#fff;user-select:none}
+#renderCanvas{width:100%;height:100%;display:block;touch-action:none}
+
+/* 加载 */
+#loading{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(180deg,#1a1a3e,#2d1b69);z-index:100}
+#loading .spinner{width:50px;height:50px;border:4px solid rgba(255,255,255,.1);border-top-color:#60a5fa;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#loading p{margin-top:15px;color:#94a3b8;font-size:14px}
+
+/* 菜单 */
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(180deg,#1a1a3e,#2d1b69);z-index:50}
+#menu h1{font-size:2.5em;margin-bottom:5px;background:linear-gradient(135deg,#60a5fa,#a78bfa);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+#menu p{color:#94a3b8;margin-bottom:25px;font-size:14px}
+.lv-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:420px;width:90%}
+.lv-card{background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.1);border-radius:16px;padding:20px;text-align:center;cursor:pointer;transition:all .3s}
+.lv-card:hover{border-color:#60a5fa;transform:translateY(-4px);box-shadow:0 8px 25px rgba(96,165,250,.2)}
+.lv-card .emoji{font-size:36px}
+.lv-card .name{font-size:15px;margin-top:6px;font-weight:600}
+.lv-card .desc{font-size:12px;color:#64748b;margin-top:3px}
+.lv-card .words-preview{font-size:11px;color:#475569;margin-top:5px;letter-spacing:2px}
+
+/* HUD */
+#hud{position:fixed;top:0;left:0;right:0;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;z-index:10;pointer-events:none}
+#hud-left{display:flex;gap:12px;align-items:center}
+#hud-btn{background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.15);color:#fff;padding:6px 14px;border-radius:10px;cursor:pointer;font-size:12px;pointer-events:auto;font-family:'Nunito',sans-serif;backdrop-filter:blur(10px);transition:all .2s}
+#hud-btn:hover{background:rgba(255,255,255,.1)}
+#hp-bar{display:flex;gap:3px}
+.hp-icon{font-size:18px;transition:all .3s}
+.hp-icon.lost{opacity:.2;filter:grayscale(1);transform:scale(.8)}
+#block-counter{background:rgba(0,0,0,.5);border-radius:10px;padding:4px 12px;font-size:13px;backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.1)}
+#block-counter span{color:#fbbf24;font-weight:700}
+
+/* 任务面板 */
+#quest{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);z-index:10;text-align:center;pointer-events:none;width:90%;max-width:400px}
+#quest .hint{font-size:13px;color:#94a3b8;margin-bottom:4px}
+#quest .word{font-size:38px;font-weight:800;letter-spacing:6px;text-shadow:0 2px 10px rgba(0,0,0,.5)}
+#quest .word .known{color:#60a5fa}
+#quest .word .unknown{color:#fbbf24;text-decoration:underline;text-decoration-style:wavy}
+#quest .action{font-size:12px;color:#64748b;margin-top:4px}
+
+/* 语音反馈 */
+#recog{position:fixed;bottom:70px;left:50%;transform:translateX(-50%);z-index:10;font-size:14px;color:#94a3b8;background:rgba(0,0,0,.6);padding:3px 14px;border-radius:10px;opacity:0;transition:opacity .3s;backdrop-filter:blur(5px);pointer-events:none}
+#recog.show{opacity:1}
+
+/* 麦克风 */
+#mic{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:10;width:64px;height:64px;border-radius:50%;border:3px solid rgba(255,255,255,.2);background:rgba(0,0,0,.6);color:#fff;font-size:28px;cursor:pointer;transition:all .3s;backdrop-filter:blur(10px);-webkit-tap-highlight-color:transparent}
+#mic:hover{transform:translateX(-50%) scale(1.05)}#mic:active{transform:translateX(-50%) scale(.95)}
+#mic.listening{border-color:#ef4444;animation:micPulse .8s infinite alternate;box-shadow:0 0 30px rgba(239,68,68,.3)}
+@keyframes micPulse{from{box-shadow:0 0 10px rgba(239,68,68,.3)}to{box-shadow:0 0 40px rgba(239,68,68,.6)}}
+
+/* 结果弹窗 */
+#resultModal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:60;background:rgba(0,0,0,.7);backdrop-filter:blur(5px)}
+#resultModal.show{display:flex}
+#resultBox{background:#1e1e3f;border-radius:20px;padding:30px;text-align:center;max-width:340px;width:90%;border:1px solid rgba(255,255,255,.1)}
+#resultBox h2{font-size:22px;margin:10px 0}
+#resultBox p{color:#94a3b8;font-size:13px;margin-bottom:20px}
+#resultBtn{background:linear-gradient(135deg,#60a5fa,#a78bfa);color:#fff;border:none;padding:12px 30px;border-radius:25px;font-size:15px;cursor:pointer;font-family:'Nunito',sans-serif;font-weight:600;transition:all .3s}
+#resultBtn:hover{transform:translateY(-2px);box-shadow:0 4px 15px rgba(96,165,250,.3)}
+
+/* 反馈浮字 */
+#floatText{position:fixed;top:40%;left:50%;transform:translate(-50%,-50%);z-index:20;font-size:80px;pointer-events:none;opacity:0;transition:all .4s}
+#floatText.show{opacity:1;transform:translate(-50%,-50%) scale(1.3)}
+#floatText.good{color:#4ade80}
+#floatText.bad{color:#ef4444}
+
+@media(max-width:500px){
+  #menu h1{font-size:1.8em}
+  .lv-grid{grid-template-columns:1fr 1fr;gap:8px}
+  .lv-card{padding:14px}
+  #quest .word{font-size:30px}
+}
+</style>
+</head>
+<body>
+
+<div id="loading"><div class="spinner"></div><p>加载游戏中...</p></div>
+
+<div id="menu">
+  <h1>🎮 字母大冒险</h1>
+  <p>对着麦克风读单词，帮 Steve 建造新家！</p>
+  <div class="lv-grid" id="menuGrid"></div>
+</div>
+
+<div id="hud" style="display:none">
+  <div id="hud-left">
+    <button id="hud-btn">← 菜单</button>
+    <div id="hp-bar"></div>
+  </div>
+  <div id="block-counter">🧱 <span id="blockCount">0</span></div>
+</div>
+
+<div id="quest" style="display:none">
+  <div class="hint" id="questHint"></div>
+  <div class="word" id="questWord"></div>
+  <div class="action">🎤 按住说话，读出发音</div>
+</div>
+
+<div id="recog"></div>
+<button id="mic" style="display:none">🎤</button>
+<div id="floatText"></div>
+
+<div id="resultModal">
+  <div id="resultBox">
+    <div id="resultEmoji" style="font-size:50px"></div>
+    <h2 id="resultTitle"></h2>
+    <p id="resultDesc"></p>
+    <button id="resultBtn"></button>
+  </div>
+</div>
+
+<canvas id="renderCanvas"></canvas>
+
+<script src="https://cdn.babylonjs.com/babylon.js"></script>
+<script>
+// ==================== 游戏数据 ====================
+const LEVELS = [
+  { name:'森林小屋', emoji:'🌱', words:[
+    { word:'CAT', hint:'🐱 猫咪' }, { word:'DOG', hint:'🐶 小狗' }, { word:'SUN', hint:'☀️ 太阳' },
+    { word:'BED', hint:'🛏️ 床' }, { word:'BIG', hint:'🐘 大的' }, { word:'HOT', hint:'🔥 热的' }
+  ]},
+  { name:'花园洋房', emoji:'🌿', words:[
+    { word:'FISH', hint:'🐟 鱼' }, { word:'BALL', hint:'⚽ 球' }, { word:'BOOK', hint:'📖 书' },
+    { word:'TREE', hint:'🌳 树' }, { word:'BIRD', hint:'🐦 鸟' }, { word:'MOON', hint:'🌙 月亮' }
+  ]},
+  { name:'城堡', emoji:'🏰', words:[
+    { word:'APPLE', hint:'🍎 苹果' }, { word:'HAPPY', hint:'😊 快乐' }, { word:'CLOUD', hint:'☁️ 云' },
+    { word:'SNAKE', hint:'🐍 蛇' }, { word:'MONEY', hint:'💰 钱' }, { word:'WOMAN', hint:'👩 女人' }
+  ]}
+];
+
+let game = { level:0, wordIdx:0, hp:5, maxHp:5, blocks:0, maxBlocks:0, currentWord:'', listening:false, animating:false };
+let engine, scene, camera, steve, ground, creeperNode, speechRecog, ghostIndicator;
+
+// ==================== 菜单 ====================
+function buildMenu() {
+  const grid = document.getElementById('menuGrid');
+  grid.innerHTML = LEVELS.map((lv,i)=>`
+    <div class="lv-card" onclick="startLevel(${i})">
+      <div class="emoji">${lv.emoji}</div>
+      <div class="name">${lv.name}</div>
+      <div class="desc">${lv.words.length} 个单词</div>
+      <div class="words-preview">${lv.words.map(w=>w.word).join(' · ')}</div>
+    </div>
+  `).join('');
+}
+
+// ==================== Babylon.js 初始化 ====================
+function initEngine() {
+  const canvas = document.getElementById('renderCanvas');
+  engine = new BABYLON.Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true });
+  
+  scene = new BABYLON.Scene(engine);
+  scene.clearColor = new BABYLON.Color3(0.53, 0.81, 0.92);
+  scene.ambientColor = new BABYLON.Color3(0.3, 0.3, 0.3);
+  
+  // 相机
+  camera = new BABYLON.ArcRotateCamera('camera', -Math.PI/4, Math.PI/3.5, 14, new BABYLON.Vector3(2, 0, 0), scene);
+  camera.lowerRadiusLimit = 6;
+  camera.upperRadiusLimit = 22;
+  camera.attachControl(canvas, true);
+  
+  // 光照
+  const hemi = new BABYLON.HemisphericLight('hemi', new BABYLON.Vector3(0, 1, 0), scene);
+  hemi.intensity = 0.6;
+  hemi.diffuse = new BABYLON.Color3(0.8, 0.9, 1);
+  
+  const sun = new BABYLON.DirectionalLight('sun', new BABYLON.Vector3(0.5, -1, 0.3), scene);
+  sun.position = new BABYLON.Vector3(10, 15, 5);
+  sun.intensity = 0.8;
+  
+  // 阴影
+  const shadowGen = new BABYLON.ShadowGenerator(1024, sun);
+  shadowGen.useBlurExponentialShadowMap = true;
+  shadowGen.blurKernel = 16;
+  
+  document.getElementById('loading').style.display = 'none';
+  
+  return { shadowGen };
+}
+
+// ==================== 创建世界 ====================
+function createWorld(shadowGen) {
+  // 草地
+  const groundMat = new BABYLON.StandardMaterial('groundMat', scene);
+  groundMat.diffuseColor = new BABYLON.Color3(0.45, 0.73, 0.28);
+  groundMat.specularColor = BABYLON.Color3.Black();
+  groundMat.backFaceCulling = false;
+  
+  ground = BABYLON.MeshBuilder.CreateGround('ground', { width: 20, height: 20, subdivisions: 4 }, scene);
+  ground.material = groundMat;
+  ground.receiveShadows = true;
+  ground.position.y = -0.5;
+  
+  // 网格点缀
+  for (let i = 0; i < 30; i++) {
+    const g = BABYLON.MeshBuilder.CreateGround('patch'+i, { width: 0.3, height: 0.3 }, scene);
+    const gm = new BABYLON.StandardMaterial('patchMat'+i, scene);
+    gm.diffuseColor = new BABYLON.Color3(0.35+Math.random()*0.2, 0.65+Math.random()*0.2, 0.2+Math.random()*0.15);
+    g.material = gm;
+    g.position = new BABYLON.Vector3(-8+Math.random()*16, -0.48, -8+Math.random()*16);
+    g.rotation.y = Math.random()*Math.PI;
+  }
+  
+  // 一些树
+  const treePositions = [[-5,-3],[6,2],[-6,4],[5,-4],[-7,-2],[7,3]];
+  treePositions.forEach(([x,z]) => {
+    const trunk = BABYLON.MeshBuilder.CreateBox('trunk', { width:0.3, height:1.2, depth:0.3 }, scene);
+    const tm = new BABYLON.StandardMaterial('trunkMat', scene);
+    tm.diffuseColor = new BABYLON.Color3(0.55, 0.35, 0.15);
+    trunk.material = tm;
+    trunk.position = new BABYLON.Vector3(x, 0.1, z);
+    trunk.receiveShadows = true;
+    
+    const leaf = BABYLON.MeshBuilder.CreateBox('leaf', { width:1.5, height:0.8, depth:1.5 }, scene);
+    const lm = new BABYLON.StandardMaterial('leafMat', scene);
+    lm.diffuseColor = new BABYLON.Color3(0.2, 0.55, 0.15);
+    leaf.material = lm;
+    leaf.position = new BABYLON.Vector3(x, 1, z);
+    leaf.receiveShadows = true;
+    trunk.setParent(null);
+    leaf.setParent(null);
+  });
+  
+  // 地基标记
+  const foundationMat = new BABYLON.StandardMaterial('foundationMat', scene);
+  foundationMat.diffuseColor = new BABYLON.Color3(0.5, 0.3, 0.1);
+  foundationMat.alpha = 0.15;
+  for (let x = 0; x < 3; x++) {
+    for (let z = 0; z < 3; z++) {
+      const f = BABYLON.MeshBuilder.CreateBox('foundation_'+x+'_'+z, { width:0.9, height:0.1, depth:0.9 }, scene);
+      f.material = foundationMat;
+      f.position = new BABYLON.Vector3(1.5 + x, -0.45, -1 + z);
+    }
+  }
+  
+  // 边界栅栏
+  for (let i = 0; i < 10; i++) {
+    [ -1, 1 ].forEach(side => {
+      const post = BABYLON.MeshBuilder.CreateBox('fence_'+i+side, { width:0.1, height:0.5, depth:0.1 }, scene);
+      const fm = new BABYLON.StandardMaterial('fenceMat'+i+side, scene);
+      fm.diffuseColor = new BABYLON.Color3(0.5,0.35,0.2);
+      post.material = fm;
+      post.position = new BABYLON.Vector3(-7 + i * 1.5, -0.25, side * 7);
+    });
+  }
+}
+
+// ==================== 创建 Steve ====================
+function createSteve(shadowGen) {
+  steve = new BABYLON.Mesh('steve', scene);
+  
+  // 身体
+  const body = BABYLON.MeshBuilder.CreateBox('s_body', { width:0.5, height:0.6, depth:0.3 }, scene);
+  const bm = new BABYLON.StandardMaterial('s_bodyMat', scene);
+  bm.diffuseColor = new BABYLON.Color3(0.29, 0.56, 0.85);
+  body.material = bm;
+  body.position.y = 0.3;
+  body.setParent(steve);
+  
+  // 头
+  const head = BABYLON.MeshBuilder.CreateBox('s_head', { width:0.4, height:0.4, depth:0.4 }, scene);
+  const hm = new BABYLON.StandardMaterial('s_headMat', scene);
+  hm.diffuseColor = new BABYLON.Color3(0.82, 0.65, 0.47);
+  head.material = hm;
+  head.position.y = 0.9;
+  head.setParent(steve);
+  
+  // 眼睛
+  const eyeMat = new BABYLON.StandardMaterial('s_eyeMat', scene);
+  eyeMat.diffuseColor = new BABYLON.Color3(0.17, 0.24, 0.31);
+  const el = BABYLON.MeshBuilder.CreateBox('s_eyeL', { width:0.08, height:0.1, depth:0.05 }, scene);
+  el.material = eyeMat; el.position = new BABYLON.Vector3(-0.12, 0.9, 0.23); el.setParent(steve);
+  const er = BABYLON.MeshBuilder.CreateBox('s_eyeR', { width:0.08, height:0.1, depth:0.05 }, scene);
+  er.material = eyeMat; er.position = new BABYLON.Vector3(0.12, 0.9, 0.23); er.setParent(steve);
+  
+  // 嘴巴
+  const mouthMat = new BABYLON.StandardMaterial('s_mouthMat', scene);
+  mouthMat.diffuseColor = new BABYLON.Color3(0.4, 0.25, 0.1);
+  const mouth = BABYLON.MeshBuilder.CreateBox('s_mouth', { width:0.12, height:0.04, depth:0.05 }, scene);
+  mouth.material = mouthMat; mouth.position = new BABYLON.Vector3(0, 0.8, 0.23); mouth.setParent(steve);
+  
+  // 手臂
+  const armMat = new BABYLON.StandardMaterial('s_armMat', scene);
+  armMat.diffuseColor = new BABYLON.Color3(0.82, 0.65, 0.47);
+  const al = BABYLON.MeshBuilder.CreateBox('s_armL', { width:0.12, height:0.3, depth:0.12 }, scene);
+  al.material = armMat; al.position = new BABYLON.Vector3(-0.35, 0.4, 0); al.setParent(steve);
+  const ar = BABYLON.MeshBuilder.CreateBox('s_armR', { width:0.12, height:0.3, depth:0.12 }, scene);
+  ar.material = armMat; ar.position = new BABYLON.Vector3(0.35, 0.4, 0); ar.setParent(steve);
+  
+  // 剑
+  const swordMat = new BABYLON.StandardMaterial('s_swordMat', scene);
+  swordMat.diffuseColor = new BABYLON.Color3(0.6, 0.6, 0.62);
+  const sword = BABYLON.MeshBuilder.CreateBox('s_sword', { width:0.05, height:0.35, depth:0.05 }, scene);
+  sword.material = swordMat; sword.position = new BABYLON.Vector3(0.42, 0.35, 0); sword.rotation.z = 0.5; sword.setParent(steve);
+  
+  // 腿
+  const legMat = new BABYLON.StandardMaterial('s_legMat', scene);
+  legMat.diffuseColor = new BABYLON.Color3(0.25, 0.35, 0.45);
+  const ll = BABYLON.MeshBuilder.CreateBox('s_legL', { width:0.15, height:0.2, depth:0.15 }, scene);
+  ll.material = legMat; ll.position = new BABYLON.Vector3(-0.1, 0.1, 0); ll.setParent(steve);
+  const lr = BABYLON.MeshBuilder.CreateBox('s_legR', { width:0.15, height:0.2, depth:0.15 }, scene);
+  lr.material = legMat; lr.position = new BABYLON.Vector3(0.1, 0.1, 0); lr.setParent(steve);
+  
+  steve.position = new BABYLON.Vector3(-4, 0, 0);
+  
+  // Shadow for all meshes
+  steve.getChildMeshes().forEach(m => {
+    if (shadowGen) shadowGen.addShadowCaster(m, true);
+  });
+  
+  return steve;
+}
+
+// ==================== 创建苦力怕 ====================
+function createCreeper() {
+  creeperNode = new BABYLON.Mesh('creeper', scene);
+  
+  const green = new BABYLON.StandardMaterial('c_green', scene);
+  green.diffuseColor = new BABYLON.Color3(0.3, 0.69, 0.31);
+  
+  const dark = new BABYLON.StandardMaterial('c_dark', scene);
+  dark.diffuseColor = new BABYLON.Color3(0.11, 0.37, 0.12);
+  
+  // 身体
+  const body = BABYLON.MeshBuilder.CreateBox('c_body', { width:0.5, height:0.4, depth:0.3 }, scene);
+  body.material = green; body.position.y = 0.2; body.setParent(creeperNode);
+  
+  // 头
+  const head = BABYLON.MeshBuilder.CreateBox('c_head', { width:0.45, height:0.45, depth:0.45 }, scene);
+  head.material = green; head.position.y = 0.7; head.setParent(creeperNode);
+  
+  // 眼睛
+  const el = BABYLON.MeshBuilder.CreateBox('c_eyeL', { width:0.08, height:0.08, depth:0.05 }, scene);
+  el.material = dark; el.position = new BABYLON.Vector3(-0.12, 0.72, 0.25); el.setParent(creeperNode);
+  const er = BABYLON.MeshBuilder.CreateBox('c_eyeR', { width:0.08, height:0.08, depth:0.05 }, scene);
+  er.material = dark; er.position = new BABYLON.Vector3(0.12, 0.72, 0.25); er.setParent(creeperNode);
+  
+  // 嘴
+  for (let i = 0; i < 3; i++) {
+    const m = BABYLON.MeshBuilder.CreateBox('c_mouth_'+i, { width:0.08, height:0.04, depth:0.05 }, scene);
+    m.material = dark; m.position = new BABYLON.Vector3(-0.08 + i*0.08, 0.62, 0.25); m.setParent(creeperNode);
+  }
+  
+  // 腿
+  const legMat = new BABYLON.StandardMaterial('c_legMat', scene);
+  legMat.diffuseColor = new BABYLON.Color3(0.3, 0.69, 0.31);
+  const cll = BABYLON.MeshBuilder.CreateBox('c_legL', { width:0.12, height:0.15, depth:0.12 }, scene);
+  cll.material = legMat; cll.position = new BABYLON.Vector3(-0.12, 0.08, 0); cll.setParent(creeperNode);
+  const clr = BABYLON.MeshBuilder.CreateBox('c_legR', { width:0.12, height:0.15, depth:0.12 }, scene);
+  clr.material = legMat; clr.position = new BABYLON.Vector3(0.12, 0.08, 0); clr.setParent(creeperNode);
+  
+  creeperNode.position = new BABYLON.Vector3(100, 0, 0); // 隐藏
+  creeperNode.setEnabled(false);
+  
+  return creeperNode;
+}
+
+// ==================== 显示关卡信息 ====================
+function showQuest() {
+  const lv = LEVELS[game.level];
+  const w = lv.words[game.wordIdx];
+  if (!w) {
+    showLevelComplete();
+    return;
+  }
+  
+  const blankIdx = Math.floor(Math.random() * w.word.length);
+  const display = w.word.split('').map((c, i) =>
+    i === blankIdx ? `<span class="unknown">___</span>` : `<span class="known">${c}</span>`
+  ).join('');
+  
+  document.getElementById('questHint').textContent = w.hint;
+  document.getElementById('questWord').innerHTML = display;
+  game.currentWord = w.word.toLowerCase();
+}
+
+function showLevelComplete() {
+  document.getElementById('quest').style.display = 'none';
+  document.getElementById('mic').style.display = 'none';
+  
+  if (game.level < LEVELS.length - 1) {
+    showModal('🏡', '房子盖好了！', '下一关继续建造', '下一关 →', () => {
+      game.level++; game.wordIdx = 0; game.hp = game.maxHp; game.blocks = 0;
+      hideModal(); document.getElementById('quest').style.display = '';
+      document.getElementById('mic').style.display = ''; showQuest(); updateHp();
+    });
+  } else {
+    showModal('🏆', '🎉 全部通关！', '你帮 Steve 建了一栋大房子！你是真正的建筑大师！', '继续玩', () => {
+      hideModal(); goToMenu();
+    });
+    setTimeout(() => showBabylonConfetti(), 300);
+  }
+}
+
+function showModal(emoji, title, desc, btnText, onBtn) {
+  document.getElementById('resultEmoji').textContent = emoji;
+  document.getElementById('resultTitle').textContent = title;
+  document.getElementById('resultDesc').textContent = desc;
+  document.getElementById('resultBtn').textContent = btnText;
+  document.getElementById('resultBtn').onclick = onBtn;
+  document.getElementById('resultModal').classList.add('show');
+}
+
+function hideModal() {
+  document.getElementById('resultModal').classList.remove('show');
+}
+
+// ==================== 语音识别 ====================
+function initSpeech() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    document.querySelector('.action').textContent = '⚠️ 请用 Chrome 浏览器';
+    return;
+  }
+  speechRecog = new SR();
+  speechRecog.lang = 'en-US';
+  speechRecog.continuous = false;
+  speechRecog.interimResults = true;
+  
+  speechRecog.onresult = (e) => {
+    let txt = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) txt += e.results[i][0].transcript;
+    const clean = txt.trim().toLowerCase().replace(/[^a-z]/g, '');
+    const el = document.getElementById('recog');
+    el.textContent = '📢 "' + clean + '"';
+    el.classList.add('show');
+    
+    if (game.currentWord && clean === game.currentWord) onCorrect();
+  };
+  
+  speechRecog.onerror = () => {};
+  
+  const micBtn = document.getElementById('mic');
+  micBtn.addEventListener('mousedown', startMic);
+  micBtn.addEventListener('mouseup', stopMic);
+  micBtn.addEventListener('mouseleave', stopMic);
+  micBtn.addEventListener('touchstart', (e) => { e.preventDefault(); startMic(); });
+  micBtn.addEventListener('touchend', (e) => { e.preventDefault(); stopMic(); });
+}
+
+function startMic() {
+  if (!speechRecog || game.animating) return;
+  try { speechRecog.start(); document.getElementById('mic').classList.add('listening'); } catch(e) {}
+}
+
+function stopMic() {
+  if (!speechRecog) return;
+  try { speechRecog.stop(); document.getElementById('mic').classList.remove('listening'); } catch(e) {}
+}
+
+// ==================== 正确/错误处理 ====================
+function onCorrect() {
+  if (game.animating) return;
+  game.animating = true;
+  
+  showFloat('✅', 'good');
+  game.blocks++;
+  document.getElementById('blockCount').textContent = game.blocks;
+  
+  // 加块砖
+  addBlock();
+  
+  // Steve 前进
+  const targetX = steve.position.x + 0.8;
+  const startX = steve.position.x;
+  
+  // 走路动画
+  let t = 0;
+  const walkInterval = setInterval(() => {
+    t += 0.04;
+    if (t >= 1) { t = 1; clearInterval(walkInterval); }
+    steve.position.x = startX + (targetX - startX) * t;
+    steve.position.y = 0.05 * Math.sin(t * Math.PI * 8);
+  }, 16);
+  
+  // 挥剑
+  const sword = steve.getChildMeshes().find(m => m.name === 's_sword');
+  if (sword) {
+    const anim = new BABYLON.Animation('swing', 'rotation.z', 30, BABYLON.Animation.ANIMATIONTYPE_FLOAT);
+    const keys = [{frame:0,value:0.5},{frame:10,value:-0.3},{frame:20,value:0.5}];
+    anim.setKeys(keys);
+    sword.animations = [anim];
+    scene.beginAnimation(sword, 0, 20, false, 1, () => {});
+  }
+  
+  // 消除苦力怕
+  if (creeperNode) { creeperNode.setEnabled(false); creeperNode.position.x = 100; }
+  
+  setTimeout(() => {
+    steve.position.y = 0;
+    game.wordIdx++;
+    game.animating = false;
+    if (game.wordIdx >= LEVELS[game.level].words.length) showLevelComplete();
+    else showQuest();
+  }, 800);
+}
+
+function onWrong() {
+  game.hp--;
+  updateHp();
+  showFloat('💥', 'bad');
+  
+  if (game.hp <= 0) {
+    gameOver();
+    return;
+  }
+  
+  // 苦力怕出现并前进
+  if (creeperNode) {
+    creeperNode.position = new BABYLON.Vector3(5, 0, 0);
+    creeperNode.setEnabled(true);
+    
+    let step = 0;
+    const creepInterval = setInterval(() => {
+      step++;
+      creeperNode.position.x = 5 - step * 0.15;
+      creeperNode.position.y = 0.03 * Math.sin(Date.now() / 100);
+      
+      if (step >= 25) {
+        clearInterval(creepInterval);
+        if (creeperNode) {
+          // 爆炸粒子
+          showCreeperExplosion(creeperNode.position);
+          creeperNode.setEnabled(false);
+          creeperNode.position.x = 100;
+        }
+      }
+    }, 200);
+  }
+  
+  setTimeout(() => { game.animating = false; }, 500);
+}
+
+function showCreeperExplosion(pos) {
+  try {
+    const particleSystem = new BABYLON.ParticleSystem('explosion', 100, scene);
+    particleSystem.particleTexture = new BABYLON.Texture('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', scene);
+    particleSystem.emitter = pos.clone();
+    particleSystem.minSize = 0.1;
+    particleSystem.maxSize = 0.5;
+    particleSystem.minLifeTime = 0.3;
+    particleSystem.maxLifeTime = 0.6;
+    particleSystem.emitRate = 200;
+    particleSystem.direction1 = new BABYLON.Vector3(-1, 0, -1);
+    particleSystem.direction2 = new BABYLON.Vector3(1, 1, 1);
+    particleSystem.color1 = new BABYLON.Color4(1, 0.5, 0, 1);
+    particleSystem.color2 = new BABYLON.Color4(1, 0, 0, 1);
+    particleSystem.gravity = new BABYLON.Vector3(0, -5, 0);
+    particleSystem.targetStopDuration = 0.4;
+    particleSystem.start();
+    setTimeout(() => particleSystem.dispose(), 2000);
+  } catch(e) {}
+}
+
+function addBlock() {
+  const idx = game.blocks - 1;
+  const row = Math.floor(idx / 9);
+  const pos = idx % 9;
+  const col = pos % 3;
+  const depth = Math.floor(pos / 3);
+  
+  const colors = [[0.54,0.27,0.07],[0.63,0.35,0.18],[0.8,0.52,0.25],[0.87,0.72,0.53],[0.82,0.41,0.12]];
+  const c = colors[idx % colors.length];
+  
+  const blockMat = new BABYLON.StandardMaterial('blockMat_'+idx, scene);
+  blockMat.diffuseColor = new BABYLON.Color3(c[0], c[1], c[2]);
+  
+  const block = BABYLON.MeshBuilder.CreateBox('block_'+idx, { width:0.9, height:0.9, depth:0.9 }, scene);
+  block.material = blockMat;
+  block.position = new BABYLON.Vector3(1.5 + col, row + 0.5, -1 + depth);
+  block.receiveShadows = true;
+  
+  // 放置动画
+  const startY = 3;
+  block.position.y = startY;
+  let t = 0;
+  const dropInterval = setInterval(() => {
+    t += 0.05;
+    if (t >= 1) { t = 1; clearInterval(dropInterval); }
+    block.position.y = startY + (row + 0.5 - startY) * t * (2 - t);
+  }, 16);
+}
+
+function updateHp() {
+  const bar = document.getElementById('hp-bar');
+  bar.innerHTML = '';
+  for (let i = 0; i < game.maxHp; i++) {
+    const h = document.createElement('span');
+    h.className = 'hp-icon' + (i >= game.hp ? ' lost' : '');
+    h.textContent = '❤️';
+    bar.appendChild(h);
+  }
+}
+
+function showFloat(text, type) {
+  const el = document.getElementById('floatText');
+  el.textContent = text;
+  el.className = 'show ' + type;
+  setTimeout(() => el.className = '', 600);
+}
+
+function gameOver() {
+  document.getElementById('quest').style.display = 'none';
+  document.getElementById('mic').style.display = 'none';
+  showModal('💀', '游戏结束', '苦力怕炸毁了房子... 再试一次吧！', '🔄 重新开始', () => {
+    hideModal();
+    game.hp = game.maxHp;
+    game.wordIdx = 0;
+    document.getElementById('quest').style.display = '';
+    document.getElementById('mic').style.display = '';
+    showQuest();
+    updateHp();
+  });
+}
+
+// ==================== 菜单控制 ====================
+function goToMenu() {
+  document.getElementById('hud').style.display = 'none';
+  document.getElementById('quest').style.display = 'none';
+  document.getElementById('mic').style.display = 'none';
+  document.getElementById('menu').style.display = 'flex';
+  if (engine) engine.stopRenderLoop();
+}
+
+// ==================== 启动关卡 ====================
+window.startLevel = function(idx) {
+  document.getElementById('menu').style.display = 'none';
+  game.level = idx;
+  game.wordIdx = 0;
+  game.hp = game.maxHp;
+  game.blocks = 0;
+  
+  // 清理旧场景
+  if (scene) { engine.stopRenderLoop(); scene.dispose(); }
+  
+  const { shadowGen } = initEngine();
+  createWorld(shadowGen);
+  createSteve(shadowGen);
+  createCreeper();
+  
+  document.getElementById('hud').style.display = 'flex';
+  document.getElementById('quest').style.display = '';
+  document.getElementById('mic').style.display = '';
+  updateHp();
+  showQuest();
+  initSpeech();
+  
+  document.getElementById('hud-btn').onclick = goToMenu;
+  
+  engine.runRenderLoop(() => scene.render());
+  window.addEventListener('resize', () => engine.resize());
+  
+  // 相机跟随 Steve
+  scene.registerBeforeRender(() => {
+    if (steve) camera.target.x += (steve.position.x - camera.target.x) * 0.02;
+  });
+};
+
+// ==================== 初始化 ====================
+buildMenu();
+</script>
+</body>
+</html>
